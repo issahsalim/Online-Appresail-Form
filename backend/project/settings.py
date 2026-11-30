@@ -36,11 +36,11 @@ if env_file.is_file():
 SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 
 # SECURITY WARNING: don't run with debug turned on in production!
-debug_value = os.environ["DEBUG"].strip().lower()
-if debug_value not in {"true", "false", "release"}:
-    raise ValueError("DEBUG must be set to 'true', 'false', or 'release'")
-DEBUG = debug_value == "ture"
-
+# debug_value = os.environ["DEBUG"].strip().lower()
+# if debug_value not in {"true", "false", "release"}:
+#     raise ValueError("DEBUG must be set to 'true', 'false', or 'release'")
+# DEBUG = debug_value == "ture"
+DEBUG=True 
 
 # ALLOWED_HOSTS = ["localhost","appraisal.mchyeji.org","192.168.1.70","192.168.0.212"]
 ALLOWED_HOSTS = ["*"]
@@ -219,11 +219,12 @@ DEFAULT_FROM_EMAIL = os.environ.get(
 if email_use_tls and email_use_ssl:
     raise ValueError('Set only one of EMAIL_USE_TLS or EMAIL_USE_SSL to true.')
 
+
 MAILERS = {
     'default': {
         'BACKEND': os.environ.get(
             'EMAIL_BACKEND',
-            'django.core.mail.backends.smtp.EmailBackend',
+            'django.core.mail.backends.console.EmailBackend', 
         ),
         'OPTIONS': {
             'host': email_host,

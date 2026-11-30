@@ -302,6 +302,7 @@
         <h1>Reviewing appraisal for {{ appraisal.employee.user.username }}</h1>
         <p>Assess targets and selected competency statements, then save your scores or send the appraisal forward.</p>
     </header>
+    {% include 'appraisal/_return_attention.html' %}
     {% if return_history %}
         <div class="card mb-4 border-warning">
             <div class="card-header bg-warning">Return history and required corrections</div>
@@ -338,7 +339,7 @@
                     <div class="appraisal-field"><strong>Gender:</strong> {{ appraisal.get_employee_gender_display|default:appraisal.employee.get_gender_display|default:"—" }}</div>
                     <div class="appraisal-field"><strong>Staff ID:</strong> {{ appraisal.employee.user.username }}</div>
                     <div class="appraisal-field"><strong>Present job title/position:</strong> {{ appraisal.employee_job_title|default:appraisal.employee.job_title|default:"—" }}</div>
-                    <div class="appraisal-field"><strong>Department / unit:</strong> {% if appraisal.employee_department_name %}{{ appraisal.employee_department_name }}{% elif appraisal.employee_department %}{{ appraisal.employee_department.name }}{% elif appraisal.employee.department %}{{ appraisal.employee.department.name }}{% else %}—{% endif %}</div>
+                    <div class="appraisal-field"><strong>Department / unit:</strong> {% if appraisal.employee_department_name %}{{ appraisal.employee_department_name }}{% elif appraisal.employee_department %}{{ appraisal.employee_department.name }}{% elif appraisal.status == 'draft' and appraisal.employee.department %}{{ appraisal.employee.department.name }}{% else %}—{% endif %}</div>
                     <div class="appraisal-field"><strong>Date of appointment to present grade:</strong> {{ appraisal.employee_appointment_to_present_grade_date|default:appraisal.employee.appointment_to_present_grade_date|date:"d/m/Y"|default:"—" }}</div>
                 </div>
             </div>

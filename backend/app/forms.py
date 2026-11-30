@@ -604,7 +604,7 @@ class HRSupervisorAssignmentForm(forms.Form):
     department = forms.ModelChoiceField(queryset=Department.objects.order_by('name'))
     supervisor = forms.ModelChoiceField(
         queryset=EmployeeProfile.objects.none(),
-        error_messages={'invalid_choice': "Choose a department reviewer from the selected department."},
+        error_messages={'invalid_choice': "Choose a supervisor from the selected department."},
         label='Department reviewer for everyone in this department',
     )
 
@@ -614,7 +614,8 @@ class HRSupervisorAssignmentForm(forms.Form):
         if department_id:
             self.fields['supervisor'].queryset = EmployeeProfile.objects.filter(
                 department_id=department_id,
-            ).exclude(role='HR').select_related('user').order_by('user__username')
+                role='Supervisor',
+            ).select_related('user').order_by('user__username')
         self.fields['department'].widget.attrs['class'] = 'form-select'
         self.fields['supervisor'].widget.attrs['class'] = 'form-select'
 
@@ -625,8 +626,8 @@ class HRSupervisorAssignmentForm(forms.Form):
 
         if department and supervisor and supervisor.department_id != department.id:
             self.add_error('supervisor', "Choose a reviewer from the selected department.")
-        if supervisor and supervisor.role == 'HR':
-            self.add_error('supervisor', "HR users cannot be department reviewers.")
+        if supervisor and supervisor.role != 'Supervisor':
+            self.add_error('supervisor', "Choose a user with the Supervisor role.")
 
         return cleaned_data
 

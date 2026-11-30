@@ -2245,14 +2245,24 @@ def supervisor_dashboard(request):
     pending_reviews = Appraisal.objects.filter(
         supervisor=profile,
         status__in=['pending_manager', 'returned_supervisor']
-    ).select_related('employee__user', 'employee__department', 'cycle')
+    ).select_related(
+        'employee__user',
+        'employee__department',
+        'employee_department',
+        'cycle',
+    )
     assigned_employees = EmployeeProfile.objects.filter(
         Q(role='Employee', department__supervisor_assignment__supervisor=profile)
         | Q(role='Supervisor', reporting_line__manager=profile)
     ).exclude(pk=profile.pk).select_related('user', 'department').distinct()
     assigned_appraisals = Appraisal.objects.filter(
         supervisor=profile,
-    ).select_related('employee__user', 'employee__department', 'cycle').order_by(
+    ).select_related(
+        'employee__user',
+        'employee__department',
+        'employee_department',
+        'cycle',
+    ).order_by(
         '-cycle__year',
         'employee__user__username',
     )
@@ -2418,7 +2428,7 @@ def supervisor_review(request, appraisal_id):
                     # messages.success(request, "Review saved. Submitting the appraisal to the HOD.")
                     return redirect('supervisor_submit_to_hod', appraisal_id=appraisal.id)
                 messages.success(request, "Scores and appraisal comments saved as draft.")
-                return redirect('hod_dashboard' if profile.role == 'HOD' else 'supervisor_dashboard')
+                return redirect('supervisor_review', appraisal_id=appraisal.id)
         messages.error(request, "Scores were not saved. Correct the highlighted errors and try again.")
     else:
         target_formset = SupervisorTargetFormSet(instance=appraisal)
@@ -3906,7 +3916,8 @@ def hr_assignment_options(request):
 
     supervisors = EmployeeProfile.objects.filter(
         department_id=department_id,
-    ).exclude(role='HR').select_related('user').order_by('user__username')
+        role='Supervisor',
+    ).select_related('user').order_by('user__username')
 
     current_supervisor_id = DepartmentSupervisor.objects.filter(
         department_id=department_id,

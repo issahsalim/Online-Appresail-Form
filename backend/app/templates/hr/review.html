@@ -77,6 +77,7 @@
         <h1>Final approval for {{ appraisal.employee.user.username }}</h1>
         <p>Review the appraisal scores and HOD comments before locking the final result.</p>
     </header>
+    {% include 'appraisal/_return_attention.html' %}
     {% include 'appraisal/_return_request_workflow.html' %}
 
     {% include 'appraisal/_employee_details.html' %}
@@ -87,7 +88,7 @@
     {% include 'appraisal/_guidance_notes.html' %}
 
     {% if return_history %}
-        <div class="card mb-4  ">
+        <!-- <div class="card mb-4  ">
             <div class="card-header bg-warning">Return history and required corrections</div>
             <div class="card-body">
                 {% for decision in return_history %}
@@ -98,7 +99,7 @@
                     </div>
                 {% endfor %}
             </div>
-        </div>
+        </div> -->
     {% endif %}
 
     {% if is_hod_appraisal %}

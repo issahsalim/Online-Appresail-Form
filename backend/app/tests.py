@@ -24,7 +24,11 @@ from django.urls import reverse
 from django.utils import timezone
 from django.conf import settings
 from .audit import reset_audit_request_context, set_audit_request_context
-from .admin import PreviousAppraisalAdmin
+from .admin import (
+    DepartmentSupervisorAdmin,
+    EmployeeProfileAdmin,
+    PreviousAppraisalAdmin,
+)
 
 from .forms import EmployeeCompetencySelectionForm
 from .models import (
@@ -36,6 +40,7 @@ from .models import (
     AuditLog,
     BackupRun,
     AppraisalReturn,
+    AppraisalReturnRequest,
     AppraisalTarget,
     AppraisalTraining,
     AssignDepartmentHod,
@@ -1759,7 +1764,7 @@ class HRSupervisorAssignmentTests(TestCase):
         )
         self.client.force_login(self.hr_user)
 
-    def test_options_endpoint_returns_department_users_except_hr(self):
+    def test_options_endpoint_returns_only_department_supervisors(self):
         response = self.client.get(
             reverse('hr_assignment_options'),
             {'department_id': self.department.id},
@@ -1773,8 +1778,6 @@ class HRSupervisorAssignmentTests(TestCase):
                 self.old_supervisor.id,
                 self.new_supervisor.id,
                 self.subordinate_supervisor.id,
-                self.employee.id,
-                self.hod.id,
             },
         )
         self.assertNotIn(
@@ -1785,6 +1788,56 @@ class HRSupervisorAssignmentTests(TestCase):
             self.hr_user.profile.id,
             [supervisor['id'] for supervisor in data['supervisors']],
         )
+
+    def test_department_supervisor_admin_choices_only_include_supervisors(self):
+        superuser = User.objects.create_superuser(
+            username='assignment-superuser',
+            email='assignment-superuser@example.com',
+            password='test-password',
+        )
+        request = RequestFactory().get(
+            '/admin/app/departmentsupervisor/add/',
+            {'department': self.department.id},
+        )
+        request.user = superuser
+        model_admin = DepartmentSupervisorAdmin(DepartmentSupervisor, admin.site)
+        supervisor_field = model_admin.formfield_for_foreignkey(
+            DepartmentSupervisor._meta.get_field('supervisor'),
+            request,
+        )
+        self.assertEqual(
+            set(supervisor_field.queryset.values_list('pk', flat=True)),
+            {
+                self.old_supervisor.id,
+                self.new_supervisor.id,
+                self.subordinate_supervisor.id,
+            },
+        )
+
+        self.client.force_login(superuser)
+        response = self.client.get(reverse('admin:autocomplete'), {
+            'app_label': 'app',
+            'model_name': 'departmentsupervisor',
+            'field_name': 'supervisor',
+            'term': '',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            {int(item['id']) for item in response.json()['results']},
+            {
+                self.old_supervisor.id,
+                self.new_supervisor.id,
+                self.subordinate_supervisor.id,
+                self.foreign_supervisor.id,
+            },
+        )
+
+    def test_department_supervisor_model_rejects_non_supervisor_profiles(self):
+        with self.assertRaises(ValidationError):
+            DepartmentSupervisor(
+                department=self.department,
+                supervisor=self.employee,
+            ).save()
 
     def test_hr_dashboard_can_assign_department_hod(self):
         response = self.client.post(reverse('hr_dashboard'), {
@@ -1904,15 +1957,16 @@ class HRSupervisorAssignmentTests(TestCase):
         self.assertContains(response, 'data-sidebar-close')
         self.assertContains(response, 'top: 4.5rem;')
 
-    def test_hr_can_assign_an_employee_as_department_reviewer(self):
+    def test_hr_cannot_assign_an_employee_as_department_reviewer(self):
         response = self.client.post(reverse('hr_supervisor_assignments'), {
             'department': self.department.id,
             'supervisor': self.employee.id,
         })
 
-        self.assertRedirects(response, reverse('hr_supervisor_assignments'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Choose a supervisor from the selected department.')
         self.assignment.refresh_from_db()
-        self.assertEqual(self.assignment.supervisor, self.employee)
+        self.assertEqual(self.assignment.supervisor, self.old_supervisor)
 
     def test_search_endpoint_filters_staff_id_department_and_related_names(self):
         response = self.client.get(
@@ -2244,7 +2298,7 @@ class HRSupervisorAssignmentTests(TestCase):
         })
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Choose a department reviewer from the selected department.')
+        self.assertContains(response, 'Choose a supervisor from the selected department.')
         self.assertEqual(
             DepartmentSupervisor.objects.get(department=self.department).supervisor,
             self.old_supervisor,
@@ -2258,6 +2312,110 @@ class HRSupervisorAssignmentTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response['Location'], reverse('dashboard_router'))
+
+
+class EmployeeProfileDepartmentTransferTests(TestCase):
+    def setUp(self):
+        self.old_department = Department.objects.create(name='Old Department')
+        self.new_department = Department.objects.create(name='New Department')
+        self.employee = EmployeeProfile.objects.create(
+            user=User.objects.create_user(
+                username='transfer-employee',
+                password='test-password',
+            ),
+            role='Employee',
+            department=self.old_department,
+        )
+        self.old_supervisor = EmployeeProfile.objects.create(
+            user=User.objects.create_user(
+                username='transfer-old-supervisor',
+                password='test-password',
+            ),
+            role='Supervisor',
+            department=self.old_department,
+        )
+        self.new_supervisor = EmployeeProfile.objects.create(
+            user=User.objects.create_user(
+                username='transfer-new-supervisor',
+                password='test-password',
+            ),
+            role='Supervisor',
+            department=self.new_department,
+        )
+        DepartmentSupervisor.objects.create(
+            department=self.old_department,
+            supervisor=self.old_supervisor,
+        )
+        self.profile_admin = EmployeeProfileAdmin(EmployeeProfile, admin.site)
+        self.request = RequestFactory().post('/admin/app/employeeprofile/')
+
+    def transfer_employee(self):
+        self.employee.department = self.new_department
+        self.profile_admin.save_model(
+            self.request,
+            self.employee,
+            form=None,
+            change=True,
+        )
+
+    def test_transfer_updates_only_draft_appraisal_snapshots_and_supervisor(self):
+        DepartmentSupervisor.objects.create(
+            department=self.new_department,
+            supervisor=self.new_supervisor,
+        )
+        draft = Appraisal.objects.create(
+            employee=self.employee,
+            cycle=AppraisalCycle.objects.create(year=2025),
+            status='draft',
+            employee_department=self.old_department,
+            employee_department_name=self.old_department.name,
+            supervisor=self.old_supervisor,
+        )
+        pending = Appraisal.objects.create(
+            employee=self.employee,
+            cycle=AppraisalCycle.objects.create(year=2026),
+            status='pending_manager',
+            employee_department=self.old_department,
+            employee_department_name=self.old_department.name,
+            supervisor=self.old_supervisor,
+        )
+        returned = Appraisal.objects.create(
+            employee=self.employee,
+            cycle=AppraisalCycle.objects.create(year=2027),
+            status='returned_employee',
+            employee_department=self.old_department,
+            employee_department_name=self.old_department.name,
+            supervisor=self.old_supervisor,
+        )
+
+        self.transfer_employee()
+
+        draft.refresh_from_db()
+        self.assertEqual(draft.employee_department, self.new_department)
+        self.assertEqual(draft.employee_department_name, self.new_department.name)
+        self.assertEqual(draft.supervisor, self.new_supervisor)
+        for appraisal in (pending, returned):
+            appraisal.refresh_from_db()
+            self.assertEqual(appraisal.employee_department, self.old_department)
+            self.assertEqual(appraisal.employee_department_name, self.old_department.name)
+            self.assertEqual(appraisal.supervisor, self.old_supervisor)
+
+    def test_transfer_clears_draft_supervisor_when_new_department_has_no_assignment(self):
+        draft = Appraisal.objects.create(
+            employee=self.employee,
+            cycle=AppraisalCycle.objects.create(year=2025),
+            status='draft',
+            employee_department=self.old_department,
+            employee_department_name=self.old_department.name,
+            supervisor=self.old_supervisor,
+        )
+
+        self.transfer_employee()
+
+        draft.refresh_from_db()
+        self.assertEqual(draft.employee_department, self.new_department)
+        self.assertEqual(draft.employee_department_name, self.new_department.name)
+        self.assertIsNone(draft.supervisor)
 
 
 class HRCompletedAppraisalTests(TestCase):
@@ -3000,6 +3158,77 @@ class SupervisorDashboardOwnAppraisalVisibilityTests(TestCase):
         )
         self.client.force_login(supervisor_user)
 
+    def test_submitted_appraisal_uses_its_department_snapshot_on_dashboard(self):
+        previous_department = Department.objects.create(name='ICT')
+        current_department = Department.objects.create(name='Administration')
+        employee = EmployeeProfile.objects.create(
+            user=User.objects.create_user(
+                username='transferred-appraisee',
+                password='test-password',
+            ),
+            role='Employee',
+            department=current_department,
+        )
+        Appraisal.objects.create(
+            employee=employee,
+            supervisor=self.supervisor,
+            cycle=self.cycle,
+            status='pending_manager',
+            employee_department=previous_department,
+            employee_department_name=previous_department.name,
+        )
+
+        response = self.client.get(reverse('supervisor_dashboard'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '<td>ICT</td>')
+        self.assertNotContains(response, '<td>Administration</td>')
+
+    def test_submitted_appraisal_without_snapshot_does_not_show_current_department(self):
+        current_department = Department.objects.create(name='Administration')
+        employee = EmployeeProfile.objects.create(
+            user=User.objects.create_user(
+                username='legacy-transferred-appraisee',
+                password='test-password',
+            ),
+            role='Employee',
+            department=current_department,
+        )
+        Appraisal.objects.create(
+            employee=employee,
+            supervisor=self.supervisor,
+            cycle=self.cycle,
+            status='pending_manager',
+        )
+
+        response = self.client.get(reverse('supervisor_dashboard'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '<td>—</td>')
+        self.assertNotContains(response, '<td>Administration</td>')
+
+    def test_draft_without_snapshot_uses_employee_current_department(self):
+        current_department = Department.objects.create(name='Administration')
+        employee = EmployeeProfile.objects.create(
+            user=User.objects.create_user(
+                username='current-draft-appraisee',
+                password='test-password',
+            ),
+            role='Employee',
+            department=current_department,
+        )
+        Appraisal.objects.create(
+            employee=employee,
+            supervisor=self.supervisor,
+            cycle=self.cycle,
+            status='draft',
+        )
+
+        response = self.client.get(reverse('supervisor_dashboard'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '<td>Administration</td>')
+
     def test_own_appraisal_is_hidden_without_an_assigned_supervisor(self):
         response = self.client.get(reverse('supervisor_dashboard'))
 
@@ -3298,7 +3527,12 @@ class SupervisorReviewScoreVisibilityTests(TestCase):
             self.review_data(),
         )
 
-        self.assertRedirects(response, reverse('supervisor_dashboard'))
+        review_url = reverse('supervisor_review', args=[self.appraisal.id])
+        self.assertRedirects(response, review_url)
+        response = self.client.get(review_url)
+        self.assertContains(response, 'Scores and appraisal comments saved as draft.')
+        self.assertContains(response, 'app-feedback--success')
+
         self.target.refresh_from_db()
         self.statement_score.refresh_from_db()
         self.assertEqual(self.target.mid_year_progress, 'achieved')
@@ -3667,6 +3901,78 @@ class AppraisalReturnWorkflowTests(TestCase):
         AssignDepartmentHod.objects.create(
             department=self.department,
             hod=self.hod,
+        )
+
+    def assert_return_attention_banner(self, response, following_marker):
+        content = response.content.decode()
+        start = content.index('<aside class="appraisal-return-attention"')
+        end = content.index('</aside>', start)
+        banner = content[start:end]
+
+        self.assertIn('Please add measurable targets.', banner)
+        self.assertIn('I need to correct my submitted targets.', banner)
+        self.assertIn('Please make the requested correction.', banner)
+        self.assertLess(start, content.index(following_marker))
+
+    def test_return_comments_are_prominent_on_employee_reviewer_and_hr_forms(self):
+        AppraisalReturn.objects.create(
+            appraisal=self.appraisal,
+            reviewer=self.supervisor_user,
+            reviewer_name=self.supervisor_user.username,
+            stage='supervisor',
+            from_status='pending_manager',
+            to_status='returned_employee',
+            comment='Please add measurable targets.',
+        )
+        AppraisalReturnRequest.objects.create(
+            appraisal=self.appraisal,
+            requester=self.employee_user,
+            reviewer=self.supervisor_user,
+            stage='supervisor',
+            from_status='pending_manager',
+            to_status='returned_employee',
+            reason='I need to correct my submitted targets.',
+            decision_comment='Please make the requested correction.',
+            status='approved',
+        )
+
+        self.appraisal.status = 'returned_employee'
+        self.appraisal.save(update_fields=['status'])
+        self.client.force_login(self.employee_user)
+        response = self.client.get(reverse('fill_targets'))
+        self.assertEqual(response.status_code, 200)
+        self.assert_return_attention_banner(response, 'appraisal-document-header')
+
+        self.appraisal.status = 'returned_supervisor'
+        self.appraisal.save(update_fields=['status'])
+        self.client.force_login(self.supervisor_user)
+        response = self.client.get(
+            reverse('supervisor_review', args=[self.appraisal.id]),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assert_return_attention_banner(
+            response,
+            'Return history and required corrections',
+        )
+
+        self.appraisal.status = 'returned_hod'
+        self.appraisal.save(update_fields=['status'])
+        self.client.force_login(self.hod_user)
+        response = self.client.get(reverse('hod_review', args=[self.appraisal.id]))
+        self.assertEqual(response.status_code, 200)
+        self.assert_return_attention_banner(
+            response,
+            'Return history and required corrections',
+        )
+
+        self.appraisal.status = 'pending_hr'
+        self.appraisal.save(update_fields=['status'])
+        self.client.force_login(self.hr_user)
+        response = self.client.get(reverse('hr_approve', args=[self.appraisal.id]))
+        self.assertEqual(response.status_code, 200)
+        self.assert_return_attention_banner(
+            response,
+            'Return history and required corrections',
         )
 
     def test_supervisor_must_comment_and_return_is_visible_to_employee(self):
@@ -4449,6 +4755,46 @@ class PreviousAppraisalWorkflowTests(TestCase):
         request.user = superuser
         model_admin = PreviousAppraisalAdmin(PreviousAppraisal, admin.site)
         self.assertEqual(model_admin.get_readonly_fields(request, appraisal), [])
+        self.assertTrue(model_admin.has_delete_permission(request, appraisal))
+        self.assertIn('delete_selected', model_admin.get_actions(request))
+
+        request.user = self.hr_user
+        self.assertFalse(model_admin.has_delete_permission(request, appraisal))
+
+    def test_superuser_can_delete_previous_appraisal_from_django_admin(self):
+        superuser = User.objects.create_superuser(
+            username='history-delete-superuser',
+            email='history-delete-superuser@example.com',
+            password='test-password',
+        )
+        appraisal = PreviousAppraisal.objects.create(
+            employee=self.employee,
+            appraisal_cycle=timezone.localdate().year - 1,
+            appraisal_file=self.upload_file(),
+        )
+        file_name = appraisal.appraisal_file.name
+        storage = appraisal.appraisal_file.storage
+        self.client.force_login(superuser)
+
+        delete_url = reverse(
+            'admin:app_previousappraisal_delete',
+            args=[appraisal.pk],
+        )
+        self.assertEqual(self.client.get(delete_url).status_code, 200)
+        response = self.client.post(delete_url, {'post': 'yes'})
+
+        self.assertRedirects(
+            response,
+            reverse('admin:app_previousappraisal_changelist'),
+        )
+        self.assertFalse(PreviousAppraisal.objects.filter(pk=appraisal.pk).exists())
+        self.assertFalse(storage.exists(file_name))
+        self.assertTrue(AuditLog.objects.filter(
+            actor=superuser,
+            action='deleted',
+            model_name='PreviousAppraisal',
+            object_id=str(appraisal.pk),
+        ).exists())
 
     def test_only_safe_file_types_are_shown_in_browser_preview(self):
         appraisal = PreviousAppraisal.objects.create(

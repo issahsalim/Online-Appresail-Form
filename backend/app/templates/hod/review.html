@@ -70,7 +70,8 @@
         <h1>Reviewing appraisal for {{ appraisal.employee.user.username }}</h1>
         <p>Supervisor: {{ appraisal.supervisor.user.username }} <span aria-hidden="true">·</span> Review the supervisor’s scores and comments before approving.</p>
     </header>
-        {% include 'appraisal/_return_request_workflow.html' %}
+    {% include 'appraisal/_return_attention.html' %}
+    {% include 'appraisal/_return_request_workflow.html' %}
 
     {% include 'appraisal/_employee_details.html' %}
     {% include 'appraisal/_training.html' %}

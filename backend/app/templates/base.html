@@ -22,6 +22,59 @@
             flex-direction: column;
             min-height: 100vh;
         }
+        .app-feedback-stack {
+            display: grid;
+            gap: .75rem;
+            margin: 0 auto 1rem;
+            max-width: 1440px;
+            padding: 1rem 1rem 0;
+            position: sticky;
+            top: 4.5rem;
+            z-index: 1020;
+        }
+        .app-feedback {
+            align-items: flex-start;
+            border: 1px solid;
+            border-left-width: 6px;
+            border-radius: .85rem;
+            box-shadow: 0 6px 18px rgba(20, 45, 35, .12);
+            display: flex;
+            gap: .85rem;
+            margin: 0;
+            padding: 1rem;
+        }
+        .app-feedback--success { background: #edf8f1; border-color: #a9d8bb; color: #174b35; }
+        .app-feedback--error { background: #fff0ef; border-color: #e8b3ae; color: #70241d; }
+        .app-feedback--warning { background: #fff7df; border-color: #e8cf8c; color: #644a0b; }
+        .app-feedback--info { background: #edf5ff; border-color: #b6d0ef; color: #194269; }
+        .app-feedback__icon {
+            align-items: center;
+            border-radius: 50%;
+            display: flex;
+            flex: 0 0 2.25rem;
+            height: 2.25rem;
+            justify-content: center;
+            width: 2.25rem;
+        }
+        .app-feedback--success .app-feedback__icon { background: #d7f0e2; color: #08754f; }
+        .app-feedback--error .app-feedback__icon { background: #f9d9d5; color: #a52c22; }
+        .app-feedback--warning .app-feedback__icon { background: #f5e8bd; color: #755300; }
+        .app-feedback--info .app-feedback__icon { background: #dbeaff; color: #20558c; }
+        .app-feedback__content { flex: 1; min-width: 0; }
+        .app-feedback__title { font-size: .96rem; font-weight: 800; margin: 0 0 .15rem; }
+        .app-feedback__message { margin: 0; }
+        .app-feedback-close {
+            background: transparent;
+            border: 0;
+            color: inherit;
+            cursor: pointer;
+            flex: 0 0 auto;
+            margin: -.25rem -.25rem 0 0;
+            opacity: .7;
+            padding: .35rem;
+        }
+        .app-feedback-close:hover { opacity: 1; }
+        .app-feedback-close:focus-visible { border-radius: .25rem; outline: 2px solid currentColor; outline-offset: 2px; }
         .navbar-appraisal + .container { flex: 1 0 auto; width: 100%; }
         .appraisal-paper {
             background: #fff;
@@ -662,6 +715,7 @@
             animation: notification-count-arrive .55s cubic-bezier(.2, .8, .25, 1.2) both;
         }
         .navbar-notifications-menu {
+            box-sizing: border-box;
             border: 1px solid #dce9e1;
             border-radius: 15px;
             box-shadow: 0 20px 48px rgba(25, 55, 39, .18);
@@ -1027,15 +1081,17 @@
             background: linear-gradient(110deg, #00ad78 0%, #009e83 100%);
             box-shadow: 0 14px 32px rgba(7, 135, 95, .16);
         }
-        body:has(.supervisor-page) .supervisor-action,
-        body:has(.hod-page) .hod-action {
+        body:has(.supervisor-page) .supervisor-action:not(.supervisor-action-secondary),
+        body:has(.hod-page) .hod-action:not(.hod-action-secondary) {
             background: #07875f;
             border-color: #07875f;
+            color: #fff;
         }
-        body:has(.supervisor-page) .supervisor-action:hover,
-        body:has(.hod-page) .hod-action:hover {
+        body:has(.supervisor-page) .supervisor-action:not(.supervisor-action-secondary):hover,
+        body:has(.hod-page) .hod-action:not(.hod-action-secondary):hover {
             background: #056e4d;
             border-color: #056e4d;
+            color: #fff;
         }
         body:has(.supervisor-page) .supervisor-stat-icon {
             background: #e7f7ef;
@@ -1100,7 +1156,7 @@
                                     {% endif %}
                                 </span>
                             </button>
-                            <div class="dropdown-menu navbar-notifications-menu" id="navbarNotificationsMenu" aria-label="Recent notifications">
+                            <div class="dropdown-menu dropdown-menu-end navbar-notifications-menu" id="navbarNotificationsMenu" aria-label="Recent notifications">
                                 <div class="navbar-notifications-heading">
                                     <span>Recent notifications</span>
                                     {% if unread_notification_count %}
@@ -1209,15 +1265,25 @@
     <!-- Main Content Area -->
     <div class="container">
         
-        <!-- Django Messages Framework (Alerts) -->
+        <!-- Django Messages Framework -->
         {% if messages %}
-            {% for message in messages %}
-                <!-- Map Django message tags to Bootstrap alert classes -->
-                <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show" role="alert">
-                    {{ message }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                </div>
-            {% endfor %}
+            <div class="messages app-feedback-stack">
+                {% for message in messages %}
+                    <div class="alert app-feedback app-feedback--{% if 'error' in message.tags %}error{% elif 'warning' in message.tags %}warning{% elif 'success' in message.tags %}success{% else %}info{% endif %} alert-dismissible fade show"
+                         role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}" aria-atomic="true">
+                        <i class="app-feedback__icon bi {% if 'error' in message.tags %}bi-x-circle-fill{% elif 'warning' in message.tags %}bi-exclamation-triangle-fill{% elif 'success' in message.tags %}bi-check-circle-fill{% else %}bi-info-circle-fill{% endif %}" aria-hidden="true"></i>
+                        <div class="app-feedback__content">
+                            <p class="app-feedback__title">
+                                {% if 'error' in message.tags %}Action needed{% elif 'warning' in message.tags %}Please note{% elif 'success' in message.tags %}Success{% else %}Information{% endif %}
+                            </p>
+                            <p class="app-feedback__message">{{ message }}</p>
+                        </div>
+                        <button type="button" class="app-feedback-close" data-bs-dismiss="alert" aria-label="Dismiss notification">
+                            <i class="bi bi-x-lg" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                {% endfor %}
+            </div>
         {% endif %}
 
         <!-- This is where the content from your child templates will be injected -->
@@ -1346,15 +1412,15 @@
             border-color: #d2eadc !important;
             color: #07875f !important;
         }
-        .supervisor-page .supervisor-action,
-        .hod-page .hod-action,
+        .supervisor-page .supervisor-action:not(.supervisor-action-secondary),
+        .hod-page .hod-action:not(.hod-action-secondary),
         .hr-dashboard-shell .hr-overview-filter-button {
             background: #07875f;
             border-color: #07875f;
             color: #fff;
         }
-        .supervisor-page .supervisor-action:hover,
-        .hod-page .hod-action:hover,
+        .supervisor-page .supervisor-action:not(.supervisor-action-secondary):hover,
+        .hod-page .hod-action:not(.hod-action-secondary):hover,
         .hr-dashboard-shell .hr-overview-filter-button:hover {
             background: #056e4d;
             border-color: #056e4d;
@@ -1732,7 +1798,7 @@
 
             const mobileViewport = window.matchMedia('(max-width: 991.98px)');
             const clearMobilePosition = () => {
-                ['position', 'left', 'right', 'top', 'transform', 'margin'].forEach((property) => {
+                ['position', 'left', 'right', 'top', 'transform', 'margin', 'width'].forEach((property) => {
                     menu.style.removeProperty(property);
                 });
             };
@@ -1743,13 +1809,14 @@
                 const bell = toggle.getBoundingClientRect();
                 const viewportWidth = document.documentElement.clientWidth;
                 const edge = 8;
-                const menuWidth = Math.min(menu.offsetWidth, viewportWidth - edge * 2);
+                const menuWidth = Math.min(380, viewportWidth - edge * 2);
                 const left = Math.min(
-                    Math.max(edge, bell.left),
+                    Math.max(edge, bell.right - menuWidth),
                     viewportWidth - menuWidth - edge,
                 );
 
                 menu.style.setProperty('position', 'fixed', 'important');
+                menu.style.setProperty('width', `${menuWidth}px`, 'important');
                 menu.style.setProperty('left', `${left}px`, 'important');
                 menu.style.setProperty('right', 'auto', 'important');
                 menu.style.setProperty('top', `${bell.bottom + 8}px`, 'important');

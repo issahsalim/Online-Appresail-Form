@@ -425,7 +425,17 @@
                                                 <span class="supervisor-employee-id">{{ appraisal.employee.user.username }}</span>
                                             {% endif %}
                                         </td>
-                                        <td>{{ appraisal.employee.department.name|default:"—" }}</td>
+                                        <td>
+                                            {% if appraisal.employee_department_name %}
+                                                {{ appraisal.employee_department_name }}
+                                            {% elif appraisal.employee_department %}
+                                                {{ appraisal.employee_department.name }}
+                                            {% elif appraisal.status == 'draft' and appraisal.employee.department %}
+                                                {{ appraisal.employee.department.name }}
+                                            {% else %}
+                                                —
+                                            {% endif %}
+                                        </td>
                                         <td>{{ appraisal.cycle.year }}</td>
                                         <td><span class="supervisor-status">{{ appraisal.get_status_display }}</span></td>
                                         <td>
@@ -489,7 +499,17 @@
                                                 <span class="supervisor-employee-id">{{ appraisal.employee.user.username }}</span>
                                             {% endif %}
                                         </td>
-                                        <td>{{ appraisal.employee.department.name|default:"—" }}</td>
+                                        <td>
+                                            {% if appraisal.employee_department_name %}
+                                                {{ appraisal.employee_department_name }}
+                                            {% elif appraisal.employee_department %}
+                                                {{ appraisal.employee_department.name }}
+                                            {% elif appraisal.status == 'draft' and appraisal.employee.department %}
+                                                {{ appraisal.employee.department.name }}
+                                            {% else %}
+                                                —
+                                            {% endif %}
+                                        </td>
                                         <td>{{ appraisal.cycle.year }}</td>
                                         <td>
                                             <div class="d-flex flex-wrap gap-2">

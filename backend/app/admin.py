@@ -1,9 +1,13 @@
+import logging
+
 from django.contrib import admin
+from django.contrib import messages
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.forms import UserChangeForm, UserCreationForm
 from django.contrib.auth.models import User
 from django import forms
 from django.contrib.auth.hashers import make_password
+from django.db import transaction
 from django.utils import timezone
 from .models import (
     Department, 
@@ -23,7 +27,10 @@ from .models import (
     AuditLog,
     PreviousAppraisal,
     StaffId,
+    get_assigned_supervisor,
 )
+
+logger = logging.getLogger(__name__)
 
 # ==========================================
 # 1. USER & PROFILE ADMIN (Auto-Search)
@@ -127,6 +134,30 @@ class EmployeeProfileAdmin(admin.ModelAdmin):
     # Prevents N+1 queries when loading the list
     list_select_related = ('user', 'department')
 
+    def save_model(self, request, obj, form, change):
+        previous_department_id = None
+        if change:
+            previous_department_id = EmployeeProfile.objects.filter(
+                pk=obj.pk,
+            ).values_list('department_id', flat=True).first()
+
+        with transaction.atomic():
+            super().save_model(request, obj, form, change)
+            if not change or previous_department_id == obj.department_id:
+                return
+
+            assigned_supervisor = get_assigned_supervisor(obj)
+            Appraisal.objects.filter(
+                employee=obj,
+                status='draft',
+            ).update(
+                employee_department_id=obj.department_id,
+                employee_department_name=obj.department.name if obj.department_id else '',
+                supervisor_id=(
+                    assigned_supervisor.pk if assigned_supervisor else None
+                ),
+            )
+
 
 @admin.register(StaffId)
 class StaffIdAdmin(admin.ModelAdmin):
@@ -148,7 +179,7 @@ class DepartmentSupervisorAdmin(admin.ModelAdmin):
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         if db_field.name == 'supervisor':
-            queryset = EmployeeProfile.objects.exclude(role='HR')
+            queryset = EmployeeProfile.objects.filter(role='Supervisor')
             department_id = request.GET.get('department')
             if department_id:
                 queryset = queryset.filter(department_id=department_id)
@@ -393,7 +424,7 @@ class PreviousAppraisalAdmin(admin.ModelAdmin):
         'employee__user__last_name',
     )
     list_select_related = ('employee__user', 'reviewed_by')
-    actions = ('approve_selected', 'reject_selected')
+    actions = ('approve_selected', 'reject_selected', 'delete_selected')
 
     @admin.action(description='Approve selected previous appraisals')
     def approve_selected(self, request, queryset):
@@ -434,7 +465,41 @@ class PreviousAppraisalAdmin(admin.ModelAdmin):
         return request.user.is_superuser
 
     def has_delete_permission(self, request, obj=None):
-        return False
+        return request.user.is_superuser
+
+    def delete_model(self, request, obj):
+        file_name = obj.appraisal_file.name
+        storage = obj.appraisal_file.storage
+        object_label = f'{obj.employee.user.username} - {obj.appraisal_cycle}'
+
+        with transaction.atomic():
+            AuditLog.objects.create(
+                actor=request.user,
+                actor_username=request.user.username,
+                actor_role='Superadmin',
+                actor_is_superuser=True,
+                action='deleted',
+                model_name='PreviousAppraisal',
+                object_id=str(obj.pk),
+                object_label=object_label,
+                note='Superuser deleted a previous appraisal and its uploaded file from Django admin.',
+            )
+            super().delete_model(request, obj)
+
+        try:
+            if file_name:
+                storage.delete(file_name)
+        except Exception:
+            logger.exception('Could not remove previous appraisal file %s.', file_name)
+            self.message_user(
+                request,
+                f'{object_label} was deleted, but its stored file could not be removed.',
+                level=messages.WARNING,
+            )
+
+    def delete_queryset(self, request, queryset):
+        for obj in queryset.select_related('employee__user'):
+            self.delete_model(request, obj)
 
     def get_readonly_fields(self, request, obj=None):
         if request.user.is_superuser:

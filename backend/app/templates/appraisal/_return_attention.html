@@ -1,0 +1,87 @@
+{% if not print_mode %}
+    {% if return_history or return_requests %}
+        <style>
+            .appraisal-return-attention {
+                background: linear-gradient(105deg, #fff0e7, #fffaf6);
+                border: 1px solid #df9b79;
+                border-left: 7px solid #a43a10;
+                border-radius: 9px;
+                box-shadow: 0 8px 22px rgba(86, 43, 22, .12);
+                color: #38251c;
+                margin: 0 0 1.25rem;
+                padding: 1rem 1.15rem;
+            }
+            .appraisal-return-attention-heading {
+                align-items: center;
+                display: flex;
+                gap: .7rem;
+                margin-bottom: .85rem;
+            }
+            .appraisal-return-attention-icon {
+                align-items: center;
+                background: #a43a10;
+                border-radius: 50%;
+                color: #fff;
+                display: inline-flex;
+                flex: 0 0 2rem;
+                font-size: 1.15rem;
+                font-weight: 800;
+                height: 2rem;
+                justify-content: center;
+                width: 2rem;
+            }
+            .appraisal-return-attention h2 {
+                color: #852d0b;
+                font-size: 1rem;
+                font-weight: 800;
+                margin: 0;
+            }
+            .appraisal-return-attention-entry + .appraisal-return-attention-entry {
+                border-top: 1px solid #e8cbbb;
+                margin-top: .75rem;
+                padding-top: .75rem;
+            }
+            .appraisal-return-attention-entry strong { color: #73300f; }
+            .appraisal-return-attention-entry p { margin: .35rem 0; }
+            .appraisal-return-attention-meta {
+                color: #67564d;
+                display: block;
+                font-size: .82rem;
+            }
+            @media (max-width: 575.98px) {
+                .appraisal-return-attention { padding: .85rem; }
+            }
+        </style>
+        <aside class="appraisal-return-attention" aria-labelledby="appraisal-return-attention-title">
+            <div class="appraisal-return-attention-heading">
+                <span class="appraisal-return-attention-icon" aria-hidden="true">!</span>
+                <h2 id="appraisal-return-attention-title">Attention: appraisal return feedback</h2>
+            </div>
+            {% with latest_return=return_history|first %}
+                {% if latest_return %}
+                    <article class="appraisal-return-attention-entry">
+                        <strong>Latest return comment · {{ latest_return.get_stage_display }}</strong>
+                        <p>{{ latest_return.comment|linebreaksbr }}</p>
+                        <small class="appraisal-return-attention-meta">
+                            Returned by {{ latest_return.reviewer_name }} on {{ latest_return.created_at }}
+                        </small>
+                    </article>
+                {% endif %}
+            {% endwith %}
+            {% with latest_request=return_requests|first %}
+                {% if latest_request %}
+                    <article class="appraisal-return-attention-entry">
+                        <strong>Latest request to return appraisal · {{ latest_request.get_status_display }}</strong>
+                        <p>{{ latest_request.reason|linebreaksbr }}</p>
+                        <small class="appraisal-return-attention-meta">
+                            Requested {{ latest_request.created_at }}{% if latest_request.requester %} by {{ latest_request.requester.get_full_name|default:latest_request.requester.username }}{% endif %}
+                        </small>
+                        {% if latest_request.decision_comment %}
+                            <p><strong>Reviewer feedback:</strong> {{ latest_request.decision_comment|linebreaksbr }}</p>
+                        {% endif %}
+                    </article>
+                {% endif %}
+            {% endwith %}
+        </aside>
+    {% endif %}
+{% endif %}

@@ -224,11 +224,12 @@ class DepartmentSupervisor(models.Model):
         EmployeeProfile,
         on_delete=models.PROTECT,
         related_name='led_departments',
+        limit_choices_to={'role': 'Supervisor'},
     )
 
     def clean(self):
-        if self.supervisor_id and self.supervisor.role == 'HR':
-            raise ValidationError({'supervisor': 'HR users cannot be assigned as department reviewers.'})
+        if self.supervisor_id and self.supervisor.role != 'Supervisor':
+            raise ValidationError({'supervisor': 'Choose a user with the Supervisor role.'})
         if (
             self.department_id and self.supervisor_id
             and self.supervisor.department_id != self.department_id
