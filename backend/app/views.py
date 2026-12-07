@@ -1778,7 +1778,11 @@ def fill_targets(request, year=None):
         current_step = 0
 
     if request.method == 'POST':
-        formset = TargetFormSet(request.POST, instance=appraisal)
+        formset = TargetFormSet(
+            request.POST,
+            instance=appraisal,
+            form_kwargs={'department': profile.department},
+        )
         competency_form = EmployeeCompetencySelectionForm(request.POST)
         employee_info_form = AppraisalEmployeeInfoForm(
             request.POST,
@@ -1906,7 +1910,10 @@ def fill_targets(request, year=None):
                     else 'employee_dashboard'
                 )
     else:
-        formset = TargetFormSet(instance=appraisal)
+        formset = TargetFormSet(
+            instance=appraisal,
+            form_kwargs={'department': profile.department},
+        )
         employee_info_form = AppraisalEmployeeInfoForm(
             instance=appraisal,
             profile=profile,

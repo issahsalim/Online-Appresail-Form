@@ -922,6 +922,11 @@
                                                 <td>
                                                     <span class="appraisal-mobile-field-label">Key result area</span>
                                                     {{ form.key_result_area }}
+                                                    <datalist id="{{ form.key_result_area.id_for_label }}-options">
+                                                        {% for option in form.key_result_area_options %}
+                                                            <option value="{{ option }}"></option>
+                                                        {% endfor %}
+                                                    </datalist>
                                                     {% for error in form.key_result_area.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
                                                 </td>
                                                 <td>
@@ -1139,6 +1144,53 @@
             });
         });
         showStep(currentStep);
+
+        const keyResultAreaFields = appraisalForm
+            ? Array.from(appraisalForm.querySelectorAll('[name$="-key_result_area"]'))
+            : [];
+
+        function updateAvailableKeyResultAreas() {
+            const normalizedValue = function (value) {
+                return value.trim().toLocaleLowerCase();
+            };
+            keyResultAreaFields.forEach(function (field, index) {
+                const currentValue = normalizedValue(field.value);
+                const selectedElsewhere = new Set(
+                    keyResultAreaFields
+                        .filter(function (_, otherIndex) { return otherIndex !== index; })
+                        .map(function (otherField) { return normalizedValue(otherField.value); })
+                        .filter(Boolean)
+                );
+                field.setCustomValidity(
+                    currentValue && selectedElsewhere.has(currentValue)
+                        ? 'This key result area is already used in another row.'
+                        : ''
+                );
+
+                const datalist = document.getElementById(field.getAttribute('list'));
+                if (!datalist) return;
+                if (!datalist.dataset.optionsInitialized) {
+                    datalist.dataset.optionsInitialized = 'true';
+                    datalist.dataset.options = JSON.stringify(
+                        Array.from(datalist.options).map(function (option) { return option.value; })
+                    );
+                }
+                const suggestions = JSON.parse(datalist.dataset.options);
+                datalist.replaceChildren();
+                suggestions.forEach(function (suggestion) {
+                    if (selectedElsewhere.has(normalizedValue(suggestion))) return;
+                    const option = document.createElement('option');
+                    option.value = suggestion;
+                    datalist.append(option);
+                });
+            });
+        }
+
+        keyResultAreaFields.forEach(function (field) {
+            field.addEventListener('input', updateAvailableKeyResultAreas);
+            field.addEventListener('change', updateAvailableKeyResultAreas);
+        });
+        updateAvailableKeyResultAreas();
 
         function fieldValue(name) {
             const field = appraisalForm.querySelector('[name="' + name + '"]');

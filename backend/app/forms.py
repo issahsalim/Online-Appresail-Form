@@ -17,6 +17,7 @@ from .models import (
     AppraisalCompetencyStatementScore,
     Competency,
     Department,
+    KeyResultArea,
     EmployeeProfile,
     SupervisorReporting,
     AppraisalCycle,
@@ -702,6 +703,16 @@ class SupervisorReportingForm(forms.Form):
 # 1. EMPLOYEE FORM (Section 1 & 2)
 # ==========================================
 class TargetForm(forms.ModelForm):
+    key_result_area = forms.CharField(
+        max_length=255,
+        required=False,
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'autocomplete': 'off',
+            'placeholder': 'Type or choose a key result area',
+        }),
+    )
+
     class Meta:
         model = AppraisalTarget
         # Only the employee's fields
@@ -711,10 +722,40 @@ class TargetForm(forms.ModelForm):
             'resources_required': forms.Textarea(attrs={'rows': 2}),
         }
 
+    def __init__(self, *args, department=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        options = []
+        if department is not None:
+            areas = KeyResultArea.objects.filter(department=department).order_by('title')
+            seen_options = set()
+            for area in areas:
+                for option in area.option_list:
+                    normalized_option = option.casefold()
+                    if normalized_option not in seen_options:
+                        options.append(option)
+                        seen_options.add(normalized_option)
+        self.key_result_area_options = options
+        self.fields['key_result_area'].widget.attrs['list'] = (
+            f'id_{self.add_prefix("key_result_area")}-options'
+        )
+
 class EmployeeTargetFormSet(BaseInlineFormSet):
     def clean(self):
         super().clean()
-        if self.data.get('action') != 'submit' or any(self.errors):
+        if any(self.errors):
+            return
+
+        selected_areas = [
+            form.cleaned_data.get('key_result_area', '').strip().casefold()
+            for form in self.forms
+            if form.cleaned_data.get('key_result_area')
+        ]
+        if len(selected_areas) != len(set(selected_areas)):
+            raise ValidationError(
+                'Choose each key result area only once in this appraisal.'
+            )
+
+        if self.data.get('action') != 'submit':
             return
 
         if not any(
