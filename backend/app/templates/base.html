@@ -888,9 +888,9 @@
         @media (max-width: 991.98px) {
             .navbar-appraisal { padding-block: .25rem; }
             .navbar-appraisal > .container { flex-wrap: wrap; gap: .2rem .75rem; padding-inline: 1rem; }
-            .navbar-appraisal .navbar-brand { flex: 1 1 auto; min-width: 0; }
-            .navbar-appraisal .navbar-brand-copy { font-size: .82rem; }
-            .navbar-appraisal .navbar-brand-copy small { font-size: .64rem; }
+            .navbar-appraisal .navbar-brand { flex: 1 1 0; min-width: 0; }
+            .navbar-appraisal .navbar-brand-copy { font-size: clamp(.7rem, 2vw, .82rem); min-width: 0; overflow-wrap: anywhere; }
+            .navbar-appraisal .navbar-brand-copy small { font-size: .62rem; }
             .navbar-appraisal .navbar-toggler { flex: 0 0 auto; margin-left: auto; }
             .navbar-appraisal .navbar-collapse { flex-basis: 100%; padding: .45rem 0 .25rem; }
             .navbar-appraisal .navbar-nav { align-items: center; flex-direction: row; flex-wrap: nowrap; gap: .55rem; justify-content: flex-end; width: 100%; }

@@ -7,7 +7,7 @@ from django.contrib.auth.forms import UserChangeForm, UserCreationForm
 from django.contrib.auth.models import User
 from django import forms
 from django.contrib.auth.hashers import make_password
-from django.db import transaction
+from django.db import models, transaction
 from django.utils import timezone
 from .models import (
     Department, 
@@ -22,6 +22,7 @@ from .models import (
     AppraisalReturn,
     AppraisalReturnRequest,
     AppraisalTarget,
+    KeyResultArea,
     AppraisalCompetencyScore,
     AppraisalCompetencyStatementScore,
     AuditLog,
@@ -120,6 +121,20 @@ admin.site.register(User, CustomUserAdmin)
 class DepartmentAdmin(admin.ModelAdmin):
     list_display = ('name',)
     search_fields = ('name',)
+
+
+@admin.register(KeyResultArea)
+class KeyResultAreaAdmin(admin.ModelAdmin):
+    list_display = ('title', 'department')
+    list_filter = ('department',)
+    search_fields = ('title', 'department__name', 'options')
+    ordering = ('department__name', 'title')
+    fields = ('department', 'title', 'options')
+    formfield_overrides = {
+        models.TextField: {
+            'widget': forms.Textarea(attrs={'rows': 12, 'cols': 100}),
+        },
+    }
 
 @admin.register(EmployeeProfile)
 class EmployeeProfileAdmin(admin.ModelAdmin):

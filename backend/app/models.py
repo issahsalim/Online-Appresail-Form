@@ -1027,4 +1027,29 @@ class PasswordResetCode(models.Model):
 
 
 
-    
+class KeyResultArea(models.Model):
+    department = models.ForeignKey(
+        Department,
+        on_delete=models.CASCADE,
+        related_name="key_result_areas",
+    )
+    title = models.CharField(
+        max_length=255,
+        help_text="Heading shown above this department's selectable areas.",
+    )
+    options = models.TextField(
+        blank=True,
+        help_text='Enter one selectable key result area per line.',
+    )
+
+    class Meta:
+        ordering = ["title"]
+        unique_together = [("department", "title")]
+
+    def __str__(self):
+        return f"{self.department} — {self.title}"
+
+    @property
+    def option_list(self):
+        """Return non-empty, trimmed options in the order entered by an admin."""
+        return [line.strip() for line in self.options.splitlines() if line.strip()]
