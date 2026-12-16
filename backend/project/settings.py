@@ -40,10 +40,10 @@ SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 # if debug_value not in {"true", "false", "release"}:
 #     raise ValueError("DEBUG must be set to 'true', 'false', or 'release'")
 # DEBUG = debug_value == "ture"
-DEBUG=True 
+DEBUG=False  
 
-# ALLOWED_HOSTS = ["localhost","appraisal.mchyeji.org","192.168.1.70","192.168.0.212"]
-ALLOWED_HOSTS = ["*"]
+ALLOWED_HOSTS = ["localhost","appraisal.mchyeji.org","192.168.1.70","192.168.0.212"]
+# ALLOWED_HOSTS = ["*"]
 
 # CSRF_TRUSTED_ORIGINS = ["https://appraisal.mchyeji.org", "http://localhost:8000","http://192.168.1.70","http://192.168.0.212"]
 
