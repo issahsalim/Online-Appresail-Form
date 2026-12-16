@@ -152,6 +152,7 @@ CACHES = {
     },
 }
 
+
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
 
@@ -247,6 +248,10 @@ CELERY_BROKER_URL = os.environ.get('CELERY_BROKER_URL', 'redis://127.0.0.1:6379/
 CELERY_TIMEZONE = 'Africa/Accra'
 CELERY_ENABLE_UTC = True
 CELERY_BEAT_SCHEDULE = {
+    'expire-appraisal-cycles-daily': {
+        'task': 'app.tasks.expire_appraisal_cycles',
+        'schedule': crontab(minute=5, hour=0),
+    },
     'weekly-appraisal-backup': {
         'task': 'app.tasks.create_backup',
         'schedule': crontab(minute=0, hour=2, day_of_week='saturday'),

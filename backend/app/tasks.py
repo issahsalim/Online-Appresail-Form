@@ -14,9 +14,21 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from .backup_service import BackupCreationError, create_encrypted_backup
-from .models import BackupRun, PasswordResetCode, RegistrationCode
+from .models import AppraisalCycle, BackupRun, PasswordResetCode, RegistrationCode
 
 logger = logging.getLogger(__name__)
+
+
+@shared_task(name='app.tasks.expire_appraisal_cycles')
+def expire_appraisal_cycles():
+    """Deactivate cycles whose deadline passed unless HR explicitly reopened them."""
+    today = timezone.localdate()
+    expired_count = AppraisalCycle.objects.filter(
+        is_active=True,
+        deadline_override=False,
+        report_period_to__lt=today,
+    ).update(is_active=False)
+    return {'expired_cycles': expired_count}
 
 
 @shared_task(
