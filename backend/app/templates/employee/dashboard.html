@@ -1545,7 +1545,7 @@
                                     </td>
                                     <td style="text-align: right;">
                                         <div style="display: inline-flex; gap: .4rem; justify-content: flex-end;">
-                                            {% if item.status == 'draft' or item.status == 'returned_employee' %}
+                                            {% if item.cycle.is_open_for_employee and item.status == 'draft' or item.cycle.is_open_for_employee and item.status == 'returned_employee' %}
                                                 <a href="{% url 'fill_targets_year' item.cycle.year %}" class="btn btn-sm btn-outline-primary">
                                                     {% if item.status == 'returned_employee' %}Review and resubmit{% else %}Edit goals{% endif %}
                                                 </a>

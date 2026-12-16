@@ -328,20 +328,37 @@ class AssignDepartmentHod(models.Model):
 class AppraisalCycle(models.Model):
     year = models.IntegerField(unique=True)
     is_active = models.BooleanField(default=True)
+    deadline_override = models.BooleanField(
+        default=False,
+        help_text='Set when HR or a superuser manually reactivates a cycle after its deadline.',
+    )
     report_period_from = models.DateField(null=True, blank=True)
     report_period_to = models.DateField(null=True, blank=True)
         
     def __str__(self):
         return f"Cycle {self.year}"
 
+    def is_open_for_employee(self, on_date=None):
+        on_date = on_date or timezone.localdate()
+        if not self.is_active:
+            return False
+        if self.report_period_from and on_date < self.report_period_from:
+            return False
+        return (
+            not self.report_period_to
+            or self.deadline_override
+            or on_date <= self.report_period_to
+        )
+
     def clean(self):
-        if (
-            self.report_period_from
-            and self.report_period_to
-            and self.report_period_to < self.report_period_from
-        ):
+        super().clean()
+        if bool(self.report_period_from) != bool(self.report_period_to):
             raise ValidationError({
-                'report_period_to': 'The report period end date must be on or after its start date.',
+                'report_period_to': 'Set both the start and end dates, or leave both blank.',
+            })
+        if self.report_period_from and self.report_period_to and self.report_period_to <= self.report_period_from:
+            raise ValidationError({
+                'report_period_to': 'The report period end date must be after its start date.',
             })
 
     class Meta:

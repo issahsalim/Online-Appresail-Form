@@ -88,6 +88,22 @@ from .notification_cache import (
 from .audit import record_auth_event
 from .tasks import create_backup, send_password_reset_code, send_registration_code
 
+
+def _deactivate_expired_appraisal_cycles():
+    """Apply deadlines on requests too, so a delayed scheduler cannot leave edits open."""
+    return AppraisalCycle.objects.filter(
+        is_active=True,
+        deadline_override=False,
+        report_period_to__lt=timezone.localdate(),
+    ).update(is_active=False)
+
+
+def _can_manage_appraisal_cycles(user):
+    return user.is_superuser or EmployeeProfile.objects.filter(
+        user=user,
+        role='HR',
+    ).exists()
+
 logger = logging.getLogger(__name__)
 User = get_user_model()
 
@@ -1314,9 +1330,10 @@ def _get_profile_appraisals_by_cycle(profile, cycles, assigned_supervisor=None):
 @login_required
 def employee_dashboard(request):
     """Shows the employee's active cycle and appraisal history for every cycle."""
+    _deactivate_expired_appraisal_cycles()
     profile = request.user.profile
     all_cycles = list(AppraisalCycle.objects.order_by('-year'))
-    active_cycles = [cycle for cycle in all_cycles if cycle.is_active][:1]
+    active_cycles = [cycle for cycle in all_cycles if cycle.is_open_for_employee()][:1]
 
     assigned_supervisor = get_assigned_supervisor(profile)
     appraisals_by_cycle = _get_profile_appraisals_by_cycle(
@@ -1344,7 +1361,7 @@ def employee_dashboard(request):
         active_appraisal_cards.append({
             'cycle': active_cycle,
             'appraisal': appraisal,
-            'supervisor': supervisor_for_card,
+            'supervisor': supervisor_for_card, 
             'latest_return': latest_return,
             'is_editable': appraisal.status in ['draft', 'returned_employee'],
             'is_completed': appraisal.status == 'completed',
@@ -1685,30 +1702,44 @@ def review_previous_appraisal(request, appraisal_id):
 @login_required
 def fill_targets(request, year=None):
     """Lets employees edit draft goals and view their appraisal after submission."""
+    _deactivate_expired_appraisal_cycles()
     profile = request.user.profile
     if year:
         cycle = get_object_or_404(AppraisalCycle, year=year)
     else:
-        cycle = AppraisalCycle.objects.filter(is_active=True).order_by('-year').first()
+        cycle = next((
+            item for item in AppraisalCycle.objects.filter(is_active=True).order_by('-year')
+            if item.is_open_for_employee()
+        ), None)
 
     if not cycle:
         messages.error(request, "No active appraisal cycle right now.")
         return redirect('employee_dashboard')
 
-    if cycle.is_active:
+    if cycle.is_open_for_employee():
         appraisal, _ = Appraisal.objects.get_or_create(employee=profile, cycle=cycle)
     else:
-        appraisal = get_object_or_404(
-            Appraisal,
-            employee=profile,
-            cycle=cycle,
-        )
+        appraisal = Appraisal.objects.filter(employee=profile, cycle=cycle).first()
+        if appraisal is None:
+            messages.error(request, 'This appraisal cycle is not currently open for employees.')
+            return redirect('employee_dashboard')
     cycle_fill_url = reverse('fill_targets_year', args=[cycle.year])
 
     # Completed or locked appraisals are read-only, but the fill-targets route still renders them.
     if appraisal.status not in ['draft', 'returned_employee']:
         if request.method == 'POST':
             messages.warning(request, "This appraisal is completed and locked from editing.")
+            return redirect(cycle_fill_url)
+        return _render_read_only_appraisal(
+            request,
+            appraisal,
+            allow_pdf=False,
+            dashboard_url_name=_dashboard_url_name_for_profile(profile),
+        )
+
+    if not cycle.is_open_for_employee():
+        if request.method == 'POST':
+            messages.warning(request, 'This appraisal cycle is closed for employee edits.')
             return redirect(cycle_fill_url)
         return _render_read_only_appraisal(
             request,
@@ -2159,11 +2190,16 @@ def change_password(request):
 
 
 @login_required
+@require_POST
 def submit_to_supervisor(request, appraisal_id):
     """Changes the status to pending_manager and assigns the supervisor."""
+    _deactivate_expired_appraisal_cycles()
     appraisal = get_object_or_404(Appraisal, id=appraisal_id, employee=request.user.profile)
 
     if appraisal.status in ['draft', 'returned_employee']:
+        if not appraisal.cycle.is_open_for_employee():
+            messages.error(request, 'This appraisal cycle is closed for employee submissions.')
+            return redirect('fill_targets_year', year=appraisal.cycle.year)
         if not appraisal.targets.exists():
             messages.error(
                 request,
@@ -3144,10 +3180,10 @@ def hr_dashboard(request):
             with transaction.atomic():
                 cycle = cycle_form.save(commit=False)
                 if cycle.is_active:
-                    for existing_cycle in AppraisalCycle.objects.exclude(pk=cycle.pk):
-                        if existing_cycle.is_active:
-                            existing_cycle.is_active = False
-                            existing_cycle.save(update_fields=['is_active'])
+                    AppraisalCycle.objects.exclude(pk=cycle.pk).filter(is_active=True).update(
+                        is_active=False,
+                        deadline_override=False,
+                    )
                 cycle.save()
             messages.success(request, f"Appraisal cycle {cycle.year} was created successfully.")
             return redirect(f"{reverse('hr_dashboard')}#cycles")
@@ -4080,8 +4116,8 @@ def hr_approve(request, appraisal_id):
 
 @login_required
 def newcycle(request):
-    if request.user.profile.role != 'HR':
-        messages.error(request, "Access denied. Only HR can create appraisal cycles.")
+    if not _can_manage_appraisal_cycles(request.user):
+        messages.error(request, "Access denied. Only HR or a superuser can create appraisal cycles.")
         return redirect('dashboard_router')
 
     form = AppraisalCycleForm(request.POST or None)
@@ -4089,10 +4125,10 @@ def newcycle(request):
         with transaction.atomic():
             cycle = form.save(commit=False)
             if cycle.is_active:
-                for existing_cycle in AppraisalCycle.objects.exclude(pk=cycle.pk):
-                    if existing_cycle.is_active:
-                        existing_cycle.is_active = False
-                        existing_cycle.save(update_fields=['is_active'])
+                AppraisalCycle.objects.exclude(pk=cycle.pk).filter(is_active=True).update(
+                    is_active=False,
+                    deadline_override=False,
+                )
             cycle.save()
         messages.success(request, f"Appraisal cycle {cycle.year} was created successfully.")
         return redirect('new_app_cycle')
@@ -4107,29 +4143,38 @@ def newcycle(request):
 
 @login_required
 def set_appraisal_cycle_status(request, cycle_id):
-    if request.user.profile.role != 'HR':
-        messages.error(request, "Access denied. Only HR can manage appraisal cycles.")
+    if not _can_manage_appraisal_cycles(request.user):
+        messages.error(request, "Access denied. Only HR or a superuser can manage appraisal cycles.")
         return redirect('dashboard_router')
     if request.method != 'POST':
         messages.error(request, "Use the cycle controls to change its status.")
-        return redirect(f"{reverse('hr_dashboard')}#cycles")
+        return redirect('new_app_cycle')
 
     cycle = get_object_or_404(AppraisalCycle, pk=cycle_id)
-    activate = request.POST.get('is_active') == 'true'
+    requested_status = request.POST.get('is_active')
+    if requested_status not in {'true', 'false'}:
+        messages.error(request, 'Invalid appraisal cycle status.')
+        return redirect('new_app_cycle')
+    activate = requested_status == 'true'
     with transaction.atomic():
         if activate:
-            for existing_cycle in AppraisalCycle.objects.exclude(pk=cycle.pk):
-                if existing_cycle.is_active:
-                    existing_cycle.is_active = False
-                    existing_cycle.save(update_fields=['is_active'])
+            AppraisalCycle.objects.exclude(pk=cycle.pk).filter(is_active=True).update(
+                is_active=False,
+                deadline_override=False,
+            )
+            cycle.deadline_override = bool(
+                cycle.report_period_to and cycle.report_period_to < timezone.localdate()
+            )
+        else:
+            cycle.deadline_override = False
         cycle.is_active = activate
-        cycle.save(update_fields=['is_active'])
+        cycle.save(update_fields=['is_active', 'deadline_override'])
 
     if activate:
         messages.success(request, f"Appraisal cycle {cycle.year} is now active.")
     else:
         messages.success(request, f"Appraisal cycle {cycle.year} is now inactive.")
-    return redirect(f"{reverse('hr_dashboard')}#cycles")
+    return redirect('new_app_cycle')
 
 
 @login_required

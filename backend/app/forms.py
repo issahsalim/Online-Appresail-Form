@@ -366,10 +366,26 @@ class AppraisalCycleForm(forms.ModelForm):
         }
         help_texts = {
             'year': 'Use a unique year for this appraisal cycle.',
-            'report_period_from': 'Optional start date shown on appraisal forms.',
-            'report_period_to': 'Optional end date shown on appraisal forms.',
+            'report_period_from': 'Set both dates to control the cycle window. The end date must be after the start date.',
+            'report_period_to': 'Set both dates to control the cycle window. The end date must be after the start date.',
             'is_active': 'Employees and reviewers can work on active cycles.',
         }
+
+    def clean(self):
+        cleaned_data = super().clean()
+        start_date = cleaned_data.get('report_period_from')
+        end_date = cleaned_data.get('report_period_to')
+        if bool(start_date) != bool(end_date):
+            self.add_error(
+                'report_period_to',
+                'Set both the start and end dates, or leave both blank.',
+            )
+        elif start_date and end_date and end_date <= start_date:
+            self.add_error(
+                'report_period_to',
+                'The end date must be after the start date.',
+            )
+        return cleaned_data
 
 
 
